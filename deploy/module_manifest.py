@@ -89,7 +89,7 @@ if not getattr(sys, 'frozen', False):
     from collections import deque
     from collections.abc import Callable, Iterable, Iterator, Sequence
     from colorama import Fore, Style, init
-    from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError
+    from concurrent.futures import CancelledError, Future, ThreadPoolExecutor, TimeoutError
     from contextlib import suppress
     from copy import deepcopy
     from ctypes import wintypes
