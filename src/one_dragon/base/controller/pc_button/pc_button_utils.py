@@ -1,6 +1,19 @@
+import ctypes
 from functools import lru_cache
 from pynput import keyboard, mouse
 from typing import Union
+
+# 鼠标按键对应的 Windows 虚拟键码，用来向系统查询按键是否真的按着
+MOUSE_VK: dict[str, int] = {'mouse_left': 0x01, 'mouse_right': 0x02, 'mouse_middle': 0x04}
+
+
+def is_vk_held(vk: int) -> bool:
+    """
+    系统当前是否认为这个虚拟键处于按下状态（包括程序模拟的按键）
+    :param vk: Windows 虚拟键码
+    :return: 是否按下
+    """
+    return bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
 
 try:
     import vgamepad
