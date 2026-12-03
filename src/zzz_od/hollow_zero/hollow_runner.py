@@ -52,6 +52,7 @@ class HollowRunner(ZOperation):
     STATUS_LEAVE: ClassVar[str] = '离开空洞'
     CLICK_NO_MOVE_LIMIT: ClassVar[int] = 4  # 连续点击这么多次 [当前] 格子都没变 就改用键盘移动
     SAME_POS_DISTANCE: ClassVar[float] = 30  # [当前] 格子中心移动不超过这个像素 认为没有移动
+    STUCK_IMAGE_LIMIT: ClassVar[int] = 20  # 每次运行最多保存这么多张走不动的截图
 
     def __init__(self, ctx: ZContext):
         ZOperation.__init__(
@@ -124,6 +125,7 @@ class HollowRunner(ZOperation):
         self._last_current_pos: Point | None = None  # 上一次点击移动时 [当前] 格子的中心
         self._click_no_move_cnt: int = 0  # 连续点击后 [当前] 格子都没变的次数
         self._last_level: int | None = None  # 记下上面位置时所在的层数 换层后清零重新计数
+        self._stuck_image_cnt: int = 0  # 这次运行里 因为走不动保存的截图张数
 
     @operation_node(name='画面识别', is_start_node=True, node_max_retry_times=60)
     def check_screen(self) -> OperationRoundResult:
@@ -235,6 +237,7 @@ class HollowRunner(ZOperation):
         self._last_move_time = screen_time
         no_move_cnt = self._update_click_no_move_cnt(current_map)
         if no_move_cnt >= HollowRunner.CLICK_NO_MOVE_LIMIT:
+            self._save_stuck_image(screen, no_move_cnt)
             step_node = self._move_by_keyboard(current_map, next_to_move)
             # 计数超过上限 说明上一轮已经按过键也没走动 这个方向可能走不通（例如相邻格子其实是墙）
             # 照点击时的做法给原来的移动格子记一次尝试 次数够了就不再选它（它本身就是目标时 寻路会换别的目标）
@@ -443,6 +446,22 @@ class HollowRunner(ZOperation):
                 return extra_exit_by_level
 
         return False
+
+    def _save_stuck_image(self, screen: MatLike, no_move_cnt: int) -> None:
+        """
+        走不动时保存截图 用来排查原因（不论是否开了调试模式）
+        只在刚改用键盘时 和键盘也走不动时各存一张 每次运行最多存 STUCK_IMAGE_LIMIT 张
+        :param screen: 游戏画面
+        :param no_move_cnt: 连续没走动的次数
+        """
+        if no_move_cnt not in (HollowRunner.CLICK_NO_MOVE_LIMIT, HollowRunner.CLICK_NO_MOVE_LIMIT + 2):
+            return
+        if self._stuck_image_cnt >= HollowRunner.STUCK_IMAGE_LIMIT:
+            return
+        self._stuck_image_cnt += 1
+        from one_dragon.utils import debug_utils
+        path = debug_utils.save_debug_image(screen, prefix=f'hollow_stuck_{no_move_cnt}')
+        log.info(f'走不动的截图已保存 {path}')
 
     def _save_debug_image(self, screen: MatLike,enforce:bool = False) -> None:
         """
