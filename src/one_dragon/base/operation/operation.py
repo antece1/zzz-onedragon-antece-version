@@ -696,6 +696,9 @@ class Operation(OperationBase):
             result: 最终操作结果。
         """
         self.ctx.unlisten_all_event(self)
+        # 暂停/恢复是在 run_context 的事件总线上监听的（见 _init_before_execute），要在同一个总线上取消
+        # 否则执行完的指令还会收到恢复事件 例如结束时停在「自动战斗」节点的空洞战斗 会在走格子时重新开始自动战斗
+        self.ctx.run_context.event_bus.unlisten_all_event(self)
         if result.success:
             log.info('%s 执行成功 返回状态 %s', self.display_name, coalesce_gt(result.status, '成功', model='ui'))
         else:
