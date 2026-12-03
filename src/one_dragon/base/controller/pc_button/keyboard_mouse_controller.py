@@ -86,6 +86,26 @@ class KeyboardMouseController(PcButtonController):
                 return
             self.keyboard.release(real_key)
 
+    def release_mouse_if_held(self, key: str = 'mouse_left') -> bool:
+        """
+        系统里这个鼠标键仍是按下状态时，补发一次松开；不管账本里有没有。
+
+        停止自动战斗时，已经排队的「按下」可能比松开更晚执行，这时账本也可能对不上，
+        只靠账本会漏掉。先问系统按键状态再发：没按下时不发，避免多发的鼠标松开在桌面上弹出菜单。
+        :param key: 鼠标按键名
+        :return: 是否补发了松开
+        """
+        vk = pc_button_utils.MOUSE_VK.get(key)
+        if vk is None:
+            return False
+        with self._pressed_lock:
+            self._pressed_keys.discard(key)
+            if not pc_button_utils.is_vk_held(vk):
+                return False
+            self.mouse.release(pc_button_utils.get_mouse_button(key))
+        log.warning('鼠标 %s 在系统里仍是按下状态，已补发松开', key)
+        return True
+
     def reset(self) -> None:
         """松开账本里的所有按键；单个键失败只记日志，不中断其余键。"""
         with self._pressed_lock:

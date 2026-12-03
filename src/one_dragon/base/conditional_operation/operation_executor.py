@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor, TimeoutError
 from threading import Lock
 
 from one_dragon.base.conditional_operation.atomic_op import AtomicOp
@@ -26,6 +26,7 @@ class OperationExecutor:
 
         self.running: bool = False
         self._current_op: AtomicOp | None = None  # 当前执行的指令
+        self._current_future: Future | None = None  # 当前指令提交到线程池的任务 停止时取消还没开始执行的
         self._async_ops: list[AtomicOp] = []  # 执行过异步操作
         self._op_lock: Lock = Lock()  # 操作锁 用于保证stop里的一定是最后执行的op
 
@@ -54,6 +55,7 @@ class OperationExecutor:
                     self._async_ops.append(self._current_op)
                 future: Future = _od_op_task_executor.submit(self._current_op.execute)
                 future.add_done_callback(thread_utils.handle_future_result)
+                self._current_future = future
 
             # 使用短超时循环等待，以便能响应 stop()
             while not future.done():
@@ -63,6 +65,9 @@ class OperationExecutor:
                     future.result(timeout=0.05)
                 except TimeoutError:
                     continue
+                except CancelledError:
+                    # 被 stop() 取消 线程池里还没开始执行
+                    break
                 except Exception:
                     log.error('指令执行出错', exc_info=True)
                     break
@@ -72,6 +77,7 @@ class OperationExecutor:
                     # 被stop中断了 那么应该认为这个op没有执行完 不进行后续判断
                     break
                 self._current_op = None
+                self._current_future = None
                 if self.running and idx == len(self.op_list) - 1:
                     self.running = False
                     return True
@@ -87,10 +93,16 @@ class OperationExecutor:
             if not self.running:
                 # _run里面已经把op执行完了 就不需要额外的停止操作了
                 self._current_op = None
+                self._current_future = None
                 self._async_ops.clear()
                 return True
 
             self.running = False
+            # 线程池忙时 当前指令可能还在排队；不取消的话 它会在下面的松开之后才按下（例如普攻按住鼠标左键），
+            # 按键就再也没人松开。已经开始执行的取消不了，由下面的 stop() 和按键账本的锁兜住
+            if self._current_future is not None:
+                self._current_future.cancel()
+                self._current_future = None
             if self._current_op is not None:
                 self._current_op.stop()
                 self._current_op = None

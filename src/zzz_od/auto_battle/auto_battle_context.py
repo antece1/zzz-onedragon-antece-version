@@ -1222,6 +1222,13 @@ class AutoBattleContext:
             self.ctx.controller.btn_controller.reset()
         except Exception:
             log.error('停止后补充松开按键失败', exc_info=True)
+        # 账本可能和真实键态对不上（排队的按下比松开晚执行），再问一次系统：普攻用的鼠标左键还按着就松开
+        controller = self.ctx.controller
+        if not getattr(controller, 'background_mode', True) and controller.btn_controller is controller.keyboard_controller:
+            try:
+                controller.keyboard_controller.release_mouse_if_held('mouse_left')
+            except Exception:
+                log.error('停止后检查鼠标左键失败', exc_info=True)
 
     def _release_keys(self) -> None:
         """
