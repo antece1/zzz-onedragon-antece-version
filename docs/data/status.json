@@ -1,10 +1,12 @@
 {
  "battery": {
-  "current": 240,
+  "current": 129,
   "max": 240
  },
- "synced_at": "2026-11-27T09:48:10-08:00",
+ "synced_at": "2026-11-29T23:35:04-08:00",
  "source": "HoYoLAB 战绩接口",
  "agents": 25,
- "changes": []
+ "changes": [
+  "诺姆：core 4→5"
+ ]
 }

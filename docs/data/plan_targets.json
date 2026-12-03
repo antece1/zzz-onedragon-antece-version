@@ -24,7 +24,8 @@
   "soukaku": false,
   "yanagi": true,
   "zhu_yuan": false,
-  "norma": true
+  "norma": true,
+  "sunbringer": true
  },
  "tgt": {
   "anby": {
@@ -326,7 +327,19 @@
    ],
    "core": 6,
    "wl": 60
+  },
+  "sunbringer": {
+   "lv": 60,
+   "sk": [
+    12,
+    2,
+    10,
+    12,
+    12
+   ],
+   "core": 6,
+   "wl": 60
   }
  },
- "updated_at": "2026-11-25T23:42:41-08:00"
+ "updated_at": "2026-12-03T10:51:53-08:00"
 }

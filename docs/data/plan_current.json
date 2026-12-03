@@ -369,16 +369,31 @@
     10,
     9
    ],
-   "core": 4,
+   "core": 5,
    "wr": "S",
    "wl": 25,
    "wname": "燃狱齿轮",
    "wrefine": 1
+  },
+  "sunbringer": {
+   "lv": 1,
+   "sk": [
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "core": 0,
+   "wr": "-",
+   "wl": 1,
+   "wname": null,
+   "wrefine": null
   }
  },
  "skill_note": "技能为去掉影画加成后的基础等级",
- "snapAt": "2026-11-27 09:48",
+ "snapAt": "2026-11-29 23:35",
  "source": "hoyolab",
- "updated_at": "2026-11-27T09:48:10-08:00",
+ "updated_at": "2026-11-29T23:35:04-08:00",
  "skill_upgrade_at": "2026-11-25T14:34:13-08:00"
 }
