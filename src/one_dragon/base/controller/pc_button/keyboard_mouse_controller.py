@@ -86,6 +86,11 @@ class KeyboardMouseController(PcButtonController):
                 return
             self.keyboard.release(real_key)
 
+    def pressed_keys(self) -> list[str]:
+        """账本里当前记为按下的键（排查问题时记日志用）"""
+        with self._pressed_lock:
+            return sorted(self._pressed_keys)
+
     def release_mouse_if_held(self, key: str = 'mouse_left') -> bool:
         """
         系统里这个鼠标键仍是按下状态时，补发一次松开；不管账本里有没有。

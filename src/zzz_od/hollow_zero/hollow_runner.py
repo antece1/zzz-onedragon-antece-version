@@ -1,8 +1,10 @@
+import ctypes
 import time
 from typing import ClassVar, List, Optional, Type
 
 from cv2.typing import MatLike
 
+from one_dragon.base.controller.pc_button import pc_button_utils
 from one_dragon.base.geometry.point import Point
 from one_dragon.base.geometry.rectangle import Rect
 from one_dragon.base.operation.application import application_const
@@ -53,6 +55,16 @@ class HollowRunner(ZOperation):
     CLICK_NO_MOVE_LIMIT: ClassVar[int] = 4  # 连续点击这么多次 [当前] 格子都没变 就改用键盘移动
     SAME_POS_DISTANCE: ClassVar[float] = 30  # [当前] 格子中心移动不超过这个像素 认为没有移动
     STUCK_IMAGE_LIMIT: ClassVar[int] = 20  # 每次运行最多保存这么多张走不动的截图
+    # 点击和键盘都走不动时 打开再关闭一次菜单（实测每次卡住都是开关一次界面后恢复）
+    MENU_RESET_AT: ClassVar[int] = CLICK_NO_MOVE_LIMIT + 2  # 连续走不动到这个次数时 第一次开关菜单
+    MENU_RESET_INTERVAL: ClassVar[int] = 8  # 之后每隔这么多次再试一次
+    MENU_RESET_MAX_PER_LEVEL: ClassVar[int] = 3  # 每层最多试这么多次 防止一直开关菜单
+    # 走不动时记录这些键在系统里是否按着 用来判断是不是有键卡住
+    STUCK_CHECK_VK: ClassVar[dict[str, int]] = {
+        'mouse_left': 0x01, 'mouse_right': 0x02, 'mouse_middle': 0x04,
+        'shift': 0x10, 'ctrl': 0x11, 'alt': 0x12, 'space': 0x20,
+        'w': 0x57, 'a': 0x41, 's': 0x53, 'd': 0x44,
+    }
 
     def __init__(self, ctx: ZContext):
         ZOperation.__init__(
@@ -126,11 +138,14 @@ class HollowRunner(ZOperation):
         self._click_no_move_cnt: int = 0  # 连续点击后 [当前] 格子都没变的次数
         self._last_level: int | None = None  # 记下上面位置时所在的层数 换层后清零重新计数
         self._stuck_image_cnt: int = 0  # 这次运行里 因为走不动保存的截图张数
+        self._last_screen_event: str | None = None  # 最近一次画面识别的结果 只在空洞内部（没有弹窗）时才开关菜单
+        self._menu_reset_cnt: int = 0  # 本层已经开关菜单的次数
 
     @operation_node(name='画面识别', is_start_node=True, node_max_retry_times=60)
     def check_screen(self) -> OperationRoundResult:
 
         result = hollow_event_utils.check_screen(self.ctx, self.last_screenshot, self._handled_events)
+        self._last_screen_event = result
         if result is not None and result not in [
             HollowZeroSpecialEvent.HOLLOW_INSIDE.value.event_name,  # 空洞内部比较特殊 仅为识别使用 不做响应处理
             HollowZeroSpecialEvent.RESONIUM_STORE_5.value.event_name,  # 商人格子不会消失 为了防止循环进入商店 仅在移动格子时候触发进入商店 平时出现这个选项不做点击
@@ -238,6 +253,11 @@ class HollowRunner(ZOperation):
         no_move_cnt = self._update_click_no_move_cnt(current_map)
         if no_move_cnt >= HollowRunner.CLICK_NO_MOVE_LIMIT:
             self._save_stuck_image(screen, no_move_cnt)
+            if no_move_cnt == HollowRunner.CLICK_NO_MOVE_LIMIT:
+                self._log_input_state()
+                self._release_left_if_held()
+            if self._should_reset_by_menu(no_move_cnt):
+                return self._reset_by_menu(no_move_cnt)
             step_node = self._move_by_keyboard(current_map, next_to_move)
             # 计数超过上限 说明上一轮已经按过键也没走动 这个方向可能走不通（例如相邻格子其实是墙）
             # 照点击时的做法给原来的移动格子记一次尝试 次数够了就不再选它（它本身就是目标时 寻路会换别的目标）
@@ -302,6 +322,7 @@ class HollowRunner(ZOperation):
         if level != self._last_level:
             self._last_current_pos = None
             self._click_no_move_cnt = 0
+            self._menu_reset_cnt = 0
             self._last_level = level
 
         if not current_map.is_valid_map:
@@ -349,6 +370,74 @@ class HollowRunner(ZOperation):
         else:
             self.ctx.controller.move_d(press=True, press_time=0.1, release=True)
         return target
+
+    def _log_input_state(self) -> None:
+        """
+        刚开始走不动时 记录系统里哪些键还按着、按键账本、游戏是否在前台
+        只读状态 不发送任何按键 用来判断走不动是不是有键卡住
+        """
+        try:
+            held = [name for name, vk in HollowRunner.STUCK_CHECK_VK.items() if pc_button_utils.is_vk_held(vk)]
+            controller = self.ctx.controller
+            ledger = controller.keyboard_controller.pressed_keys()
+            game_hwnd = controller.game_win.get_hwnd()
+            in_front = game_hwnd is not None and ctypes.windll.user32.GetForegroundWindow() == game_hwnd
+            log.info(f'走不动时的按键状态 系统按着={held or "无"} 按键账本={ledger or "无"} '
+                     f'游戏在前台={in_front} 后台模式={controller.background_mode}')
+        except Exception:
+            log.error('记录走不动时的按键状态失败', exc_info=True)
+
+    def _release_left_if_held(self) -> None:
+        """
+        前台键鼠模式下 鼠标左键在系统里还按着就补发松开（没按着不发 不会多出一次点击）
+        """
+        controller = self.ctx.controller
+        if controller.background_mode or controller.btn_controller is not controller.keyboard_controller:
+            return
+        try:
+            controller.keyboard_controller.release_mouse_if_held('mouse_left')
+        except Exception:
+            log.error('走不动时检查鼠标左键失败', exc_info=True)
+
+    def _should_reset_by_menu(self, no_move_cnt: int) -> bool:
+        """
+        是否要打开再关闭菜单 重置游戏的输入状态
+        只在前台模式、画面是空洞内部（没有事件弹窗）时做 每层有次数上限
+        :param no_move_cnt: 连续没走动的次数
+        """
+        if self.ctx.controller.background_mode:
+            return False
+        if self._last_screen_event != HollowZeroSpecialEvent.HOLLOW_INSIDE.value.event_name:
+            return False
+        if self._menu_reset_cnt >= HollowRunner.MENU_RESET_MAX_PER_LEVEL:
+            return False
+        if no_move_cnt < HollowRunner.MENU_RESET_AT:
+            return False
+        return (no_move_cnt - HollowRunner.MENU_RESET_AT) % HollowRunner.MENU_RESET_INTERVAL == 0
+
+    def _reset_by_menu(self, no_move_cnt: int) -> OperationRoundResult:
+        """
+        点击和键盘都走不动时 按 ESC 打开菜单再点返回关闭
+        游戏偶尔在换画面后不再响应格子点击和 WASD 但界面按钮正常；实测每次都是开关一次界面后恢复
+        找不到菜单的返回按钮时再按一次 ESC 关掉打开的东西；没关掉的话 下一轮画面识别会按「旧都失物」点返回
+        :param no_move_cnt: 连续没走动的次数
+        """
+        self._menu_reset_cnt += 1
+        log.info(f'连续 {no_move_cnt} 次走不动 打开再关闭菜单 重置游戏输入状态（本层第 {self._menu_reset_cnt} 次）')
+        controller = self.ctx.controller
+        controller.active_window()
+        time.sleep(0.2)
+        controller.keyboard_controller.press('esc', press_time=0.1)
+        time.sleep(1)
+        screen = self.screenshot()
+        back = self.round_by_find_and_click_area(screen, '零号空洞-事件', '旧都失物-返回', success_wait=1)
+        if not back.is_success:
+            log.info('打开菜单后没找到返回按钮 再按一次 ESC')
+            controller.keyboard_controller.press('esc', press_time=0.1)
+            time.sleep(1)
+        # 菜单盖住过地图 之前识别的地图不能再用 下一轮重新识别
+        self.ctx.withered_domain.map_service.clear_map_result()
+        return self.round_wait('开关菜单重置输入', wait=0.5)
 
     def get_map_node_pos_to_click(self, screen: MatLike, node: HollowZeroMapNode) -> Point:
         """
