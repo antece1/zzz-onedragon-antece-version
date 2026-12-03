@@ -58,7 +58,7 @@ class HollowRunner(ZOperation):
     # 点击和键盘都走不动时 打开再关闭一次菜单（实测每次卡住都是开关一次界面后恢复）
     MENU_RESET_AT: ClassVar[int] = CLICK_NO_MOVE_LIMIT + 2  # 连续走不动到这个次数时 第一次开关菜单
     MENU_RESET_INTERVAL: ClassVar[int] = 8  # 之后每隔这么多次再试一次
-    MENU_RESET_MAX_PER_LEVEL: ClassVar[int] = 3  # 每层最多试这么多次 防止一直开关菜单
+    MENU_RESET_MAX_PER_STUCK: ClassVar[int] = 3  # 一次卡住最多试这么多次 防止一直开关菜单（走动或换层后清零）
     # 走不动时记录这些键在系统里是否按着 用来判断是不是有键卡住
     STUCK_CHECK_VK: ClassVar[dict[str, int]] = {
         'mouse_left': 0x01, 'mouse_right': 0x02, 'mouse_middle': 0x04,
@@ -139,7 +139,7 @@ class HollowRunner(ZOperation):
         self._last_level: int | None = None  # 记下上面位置时所在的层数 换层后清零重新计数
         self._stuck_image_cnt: int = 0  # 这次运行里 因为走不动保存的截图张数
         self._last_screen_event: str | None = None  # 最近一次画面识别的结果 只在空洞内部（没有弹窗）时才开关菜单
-        self._menu_reset_cnt: int = 0  # 本层已经开关菜单的次数
+        self._menu_reset_cnt: int = 0  # 这次卡住已经开关菜单的次数（走动或换层后清零）
 
     @operation_node(name='画面识别', is_start_node=True, node_max_retry_times=60)
     def check_screen(self) -> OperationRoundResult:
@@ -336,6 +336,7 @@ class HollowRunner(ZOperation):
             self._click_no_move_cnt += 1
         else:
             self._click_no_move_cnt = 0
+            self._menu_reset_cnt = 0  # 走动了 说明恢复了 之后再卡住还能重新开关菜单
         self._last_current_pos = current_pos
         return self._click_no_move_cnt
 
@@ -402,14 +403,14 @@ class HollowRunner(ZOperation):
     def _should_reset_by_menu(self, no_move_cnt: int) -> bool:
         """
         是否要打开再关闭菜单 重置游戏的输入状态
-        只在前台模式、画面是空洞内部（没有事件弹窗）时做 每层有次数上限
+        只在前台模式、画面是空洞内部（没有事件弹窗）时做 一次卡住有次数上限
         :param no_move_cnt: 连续没走动的次数
         """
         if self.ctx.controller.background_mode:
             return False
         if self._last_screen_event != HollowZeroSpecialEvent.HOLLOW_INSIDE.value.event_name:
             return False
-        if self._menu_reset_cnt >= HollowRunner.MENU_RESET_MAX_PER_LEVEL:
+        if self._menu_reset_cnt >= HollowRunner.MENU_RESET_MAX_PER_STUCK:
             return False
         if no_move_cnt < HollowRunner.MENU_RESET_AT:
             return False
@@ -417,24 +418,26 @@ class HollowRunner(ZOperation):
 
     def _reset_by_menu(self, no_move_cnt: int) -> OperationRoundResult:
         """
-        点击和键盘都走不动时 按 ESC 打开菜单再点返回关闭
+        点击和键盘都走不动时 打开菜单再点返回关闭
         游戏偶尔在换画面后不再响应格子点击和 WASD 但界面按钮正常；实测每次都是开关一次界面后恢复
-        找不到菜单的返回按钮时再按一次 ESC 关掉打开的东西；没关掉的话 下一轮画面识别会按「旧都失物」点返回
+        1. 点左上角「菜单」（走不动时界面按钮仍能点） 菜单打开后同一位置变成返回按钮 点返回关闭
+        2. 没找到返回按钮（菜单没打开 或打开了但没认出来）就按 ESC：没打开的会打开 打开了的会关掉；
+           打开了就再点返回。仍开着的菜单 下一轮画面识别会按「旧都失物」点返回
         :param no_move_cnt: 连续没走动的次数
         """
         self._menu_reset_cnt += 1
-        log.info(f'连续 {no_move_cnt} 次走不动 打开再关闭菜单 重置游戏输入状态（本层第 {self._menu_reset_cnt} 次）')
+        log.info(f'连续 {no_move_cnt} 次走不动 打开再关闭菜单 重置游戏输入状态（这次卡住第 {self._menu_reset_cnt} 次）')
         controller = self.ctx.controller
         controller.active_window()
         time.sleep(0.2)
-        controller.keyboard_controller.press('esc', press_time=0.1)
+        self.round_by_click_area('零号空洞-事件', '菜单')
         time.sleep(1)
-        screen = self.screenshot()
-        back = self.round_by_find_and_click_area(screen, '零号空洞-事件', '旧都失物-返回', success_wait=1)
+        back = self.round_by_find_and_click_area(self.screenshot(), '零号空洞-事件', '旧都失物-返回', success_wait=1)
         if not back.is_success:
-            log.info('打开菜单后没找到返回按钮 再按一次 ESC')
+            log.info('点菜单后没找到返回按钮 改按 ESC')
             controller.keyboard_controller.press('esc', press_time=0.1)
             time.sleep(1)
+            self.round_by_find_and_click_area(self.screenshot(), '零号空洞-事件', '旧都失物-返回', success_wait=1)
         # 菜单盖住过地图 之前识别的地图不能再用 下一轮重新识别
         self.ctx.withered_domain.map_service.clear_map_result()
         return self.round_wait('开关菜单重置输入', wait=0.5)

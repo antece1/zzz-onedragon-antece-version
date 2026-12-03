@@ -276,7 +276,7 @@ class AutoBattleContext:
 
         # 切换角色前先松开所有按键，避免按键冲突（系统只能同时按下3个按键）
         if update_agent and not release:
-            self._release_keys()
+            self._release_keys(only_held=True)
 
         start_time = time.time()
         self.ctx.controller.switch_next(press=press, press_time=press_time, release=release)
@@ -304,7 +304,7 @@ class AutoBattleContext:
 
         # 切换角色前先松开所有按键，避免按键冲突（系统只能同时按下3个按键）
         if update_agent and not release:
-            self._release_keys()
+            self._release_keys(only_held=True)
 
         start_time = time.time()
         self.ctx.controller.switch_prev(press=press, press_time=press_time, release=release)
@@ -1222,23 +1222,29 @@ class AutoBattleContext:
             self.ctx.controller.btn_controller.reset()
         except Exception:
             log.error('停止后补充松开按键失败', exc_info=True)
-        # 账本可能和真实键态对不上（排队的按下比松开晚执行），再问一次系统：普攻用的鼠标左键还按着就松开
-        controller = self.ctx.controller
-        if not getattr(controller, 'background_mode', True) and controller.btn_controller is controller.keyboard_controller:
-            try:
-                controller.keyboard_controller.release_mouse_if_held('mouse_left')
-            except Exception:
-                log.error('停止后检查鼠标左键失败', exc_info=True)
 
-    def _release_keys(self) -> None:
+    def _release_keys(self, only_held: bool = False) -> None:
         """
         松开可能影响下一个角色的按键，避免按键冲突（系统只能同时按下3个按键）
+        :param only_held: 只松开工具自己按住的键（键鼠模式下按键账本里记着的）。
+            切换角色前的预防性松开用这个：闪避助手里是玩家手动操作，键盘键现在松开不看账本，
+            不过滤的话每次自动切人都会把玩家按着的 WASD / Shift / E 松开。
+            停止时的收尾松开不用这个，仍然全部发松开。
         :return:
         """
-        self.dodge(release=True)
-        self.normal_attack(release=True)
-        self.special_attack(release=True)
-        self.move_w(release=True)
-        self.move_s(release=True)
-        self.move_a(release=True)
-        self.move_d(release=True)
+        controller = self.ctx.controller
+        held: set[str] | None = None
+        if only_held and controller.btn_controller is controller.keyboard_controller:
+            held = set(controller.keyboard_controller.pressed_keys())
+        for action, release_btn in (
+                ('dodge', self.dodge),
+                ('normal_attack', self.normal_attack),
+                ('special_attack', self.special_attack),
+                ('move_w', self.move_w),
+                ('move_s', self.move_s),
+                ('move_a', self.move_a),
+                ('move_d', self.move_d),
+        ):
+            if held is not None and controller.action_keys.get(action) not in held:
+                continue
+            release_btn(release=True)

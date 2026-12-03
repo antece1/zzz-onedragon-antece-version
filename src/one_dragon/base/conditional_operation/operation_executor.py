@@ -99,9 +99,12 @@ class OperationExecutor:
 
             self.running = False
             # 线程池忙时 当前指令可能还在排队；不取消的话 它会在下面的松开之后才按下（例如普攻按住鼠标左键），
-            # 按键就再也没人松开。已经开始执行的取消不了，由下面的 stop() 和按键账本的锁兜住
+            # 按键就再也没人松开。已经开始执行的取消不了，按下会先记进按键账本，停止时的松开能看到它。
+            # 松开类指令不取消：它可能在松开上一串指令按住、留给这一串松开的键，取消了就没人松开；
+            # 晚一点执行最多多发一次松开，无害（线程池按顺序执行，也会在下一串指令开始前执行）
             if self._current_future is not None:
-                self._current_future.cancel()
+                if not self._is_release_op(self._current_op):
+                    self._current_future.cancel()
                 self._current_future = None
             if self._current_op is not None:
                 self._current_op.stop()
@@ -110,6 +113,14 @@ class OperationExecutor:
                 op.stop()
             self._async_ops.clear()
             return False
+
+    @staticmethod
+    def _is_release_op(op: AtomicOp | None) -> bool:
+        """
+        是否只做松开的指令（自动战斗的「按键-xxx-松开」）
+        按键指令用 release 标记松开（btn_dodge、btn_normal_attack 等），通用按键指令用 is_release
+        """
+        return op is not None and (getattr(op, 'release', False) is True or getattr(op, 'is_release', False) is True)
 
     @staticmethod
     def after_app_shutdown() -> None:
