@@ -591,7 +591,8 @@ def farm_plan(state: PlannerState, today: dt.date | None = None, flags: bool = F
     """push_plan 的完整排序结果（flags=True 时每行另加 queue / star / disc 标记）：
     {"rows": 最终顺序的刷取行, "notes": 队列里不能用电量刷的提示,
      "queue_keep": queue.json 里还没够的条目, "own": 排期用的背包（含 ledger 估算）, "stars": 生效的 ★ 代理人}
-    行的顺序：刷取队列 > ★ 代理人自己的缺口 > ★ 驱动盘（区域巡防）> 其他缺口（各自按 核心技 > 突破 > 经验 > 技能 > 音擎 > 丁尼）。"""
+    行的顺序：刷取队列 > ★ 代理人自己的缺口 > ★ 驱动盘（区域巡防）> 其他缺口（各自按 核心技 > 突破 > 经验 > 技能 > 音擎 > 丁尼；
+    config.json 的 star_first 可以把 ★ 缺口里某几类提到最前）。"""
     cur, tgt, on, metas = state.cur, state.tgt, state.on, state.metas
     own = effective_own(state, today)
     rows = gaps(cur, tgt, on, metas, own)
@@ -600,6 +601,9 @@ def farm_plan(state: PlannerState, today: dt.date | None = None, flags: bool = F
     if stars:
         names = "、".join(metas[s]["name"] for s in stars)
         srows = gaps(cur, tgt, on, metas, own, only=set(stars))
+        # config.json 的 star_first：★ 缺口里先刷这些种类（如 ["den"] = 丁尼先刷），其余保持原来的顺序
+        first = list(state.daily_cfg.get("star_first") or [])
+        srows.sort(key=lambda r: first.index(r["kind"]) if r["kind"] in first else len(first))
         key = lambda r: (r["cat"], r["typ"], r["mis"])
         sn = {key(r): r["n"] for r in srows}
         rows = [dict(r, n=r["n"] - sn.get(key(r), 0)) for r in rows]
