@@ -25,7 +25,8 @@
   "yanagi": true,
   "zhu_yuan": false,
   "norma": true,
-  "sunbringer": true
+  "sunbringer": true,
+  "agent_1661": false
  },
  "tgt": {
   "anby": {
@@ -336,6 +337,18 @@
     10,
     12,
     12
+   ],
+   "core": 6,
+   "wl": 60
+  },
+  "agent_1661": {
+   "lv": 60,
+   "sk": [
+    10,
+    8,
+    8,
+    10,
+    10
    ],
    "core": 6,
    "wl": 60
