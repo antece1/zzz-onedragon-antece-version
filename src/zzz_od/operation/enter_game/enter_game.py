@@ -1,4 +1,5 @@
 import time
+from typing import ClassVar
 
 import cv2
 import numpy as np
@@ -17,10 +18,9 @@ from one_dragon.base.operation.operation_round_result import (
     OperationRoundResult,
 )
 from one_dragon.envs.env_config import ScreenshotMethodEnum
-from one_dragon.utils import cv2_utils, str_utils
+from one_dragon.utils import cv2_utils, debug_utils, str_utils
 from one_dragon.utils.i18_utils import gt
 from one_dragon.utils.log_utils import log
-from typing import ClassVar
 from zzz_od.context.zzz_context import ZContext
 from zzz_od.operation.zzz_operation import ZOperation
 
@@ -58,6 +58,7 @@ class EnterGame(ZOperation):
         self.use_clipboard: bool = self.ctx.game_config.type_input_way == TypeInputWay.CLIPBOARD.value.value  # 使用剪切板输入
 
         self.interact_ignore_word_list: list[str] = []  # 进入游戏时 交互需要忽略的文本
+        self.unknown_after_login_cnt: int = 0  # 登录后连续认不出画面的轮数
 
         self.screenshot_func: str = self.ctx.controller.screenshot_method
 
@@ -68,6 +69,7 @@ class EnterGame(ZOperation):
         self.after_second_enter_click = False
         self.resource_download_start_time = None
         self.interact_ignore_word_list.clear()
+        self.unknown_after_login_cnt = 0
 
         # B服登录时采用BitBlt截图
         if self.ctx.game_account_config.game_region == GameRegionEnum.CNB.value.value:
@@ -663,6 +665,7 @@ class EnterGame(ZOperation):
         """
         result = self.round_by_find_area(self.last_screenshot, '加载中', '加载中')
         if result.is_success:
+            self.unknown_after_login_cnt = 0
             return self.round_wait(result.status, wait=2)
 
         # 识别并点击弹窗
@@ -676,9 +679,21 @@ class EnterGame(ZOperation):
             return interact_result
 
         if self.is_gray_loading_screen(self.last_screenshot):
+            self.unknown_after_login_cnt = 0
             return self.round_wait(EnterGame.STATUS_LOADING, wait=2)
 
-        # 如果既不在大世界也没有已知弹窗, 游戏界面可能是被其他未知弹窗覆盖了, 尝试点击左上角关闭弹窗
+        # 既不在大世界也没有已知弹窗, 游戏界面可能被未知弹窗（如新版本公告、活动页）盖住了
+        self.unknown_after_login_cnt += 1
+        if self.unknown_after_login_cnt in (10, 30, 60):
+            path = debug_utils.save_debug_image(self.last_screenshot, prefix=f'enter_game_unknown_{self.unknown_after_login_cnt}')
+            log.warning(f'登录后连续 {self.unknown_after_login_cnt} 轮认不出画面，截图保存至 {path}')
+        if self.unknown_after_login_cnt % 5 == 0:
+            # 左上角返回关不掉画面中间的弹窗，ESC 一般能关；真在大世界时下一轮就能识别到，不会走到这里
+            log.info('登录后认不出画面，按 ESC 尝试关闭弹窗')
+            self.ctx.controller.keyboard_controller.press('esc', press_time=0.1)
+            return self.round_retry('登录后认不出画面 已按ESC', wait=2)
+
+        # 尝试点击左上角关闭弹窗
         return_result = self.round_by_click_area('菜单', '返回')
         if not return_result.is_success:
             return return_result
