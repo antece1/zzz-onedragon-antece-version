@@ -200,9 +200,9 @@ class MyPluginFactory(ApplicationFactory):
 | --- | --- |
 | [`plugin-template`](https://github.com/OneDragon-Anyone/plugin-template)（插件模板仓） | 作者用它创建插件仓库。自带校验、打包脚本和发版工作流，推送 tag 自动发布 `<插件ID>.zip` |
 | [`plugin-data`](https://github.com/OneDragon-Anyone/plugin-data)（数据仓） | 存放收录配置：每个已收录插件一个 `market/plugins/<id>.json`（仓库地址、标签、状态、审核记录）和 `market/policy.json`（限制与保留 ID） |
-| [`plugin-market`](https://github.com/OneDragon-Anyone/plugin-market)（市场代码仓） | 构建脚本、提交机器人和商店网页，产出 `https://onedragon-anyone.github.io/plugin-data/api/v1/plugins.json`，客户端从这里读取插件列表 |
+| [`plugin-market`](https://github.com/OneDragon-Anyone/plugin-market)（市场代码仓） | 构建脚本、提交机器人和商店网页，产出 `https://zzz-plugin-data.onedragon-anyone.top/api/v1/plugins.json`，客户端从这里读取插件列表 |
 
-插件源码、Release 和更新都留在作者自己的仓库。作者只在首次上架时提交一次，之后每次发新 Release，商店定时任务（目前每小时一次）会自动抓取、校验并更新索引。
+插件源码、Release 和更新都留在作者自己的仓库。作者只在首次上架时提交一次，之后每次发新 Release，商店会在几分钟内自动抓取、校验并更新索引。
 
 ### 作者仓库的结构
 
@@ -458,6 +458,22 @@ ctx.refresh_application_registration()
 手动运行和一条龙共享同一账号、同一应用的运行记录。手动入口不根据完成状态跳过执行，但手动成功后，一条龙会根据共享记录跳过当天已完成的应用。需要不同完成判断时提供自定义运行记录，不按运行入口另建一套每日状态。
 
 应用组执行器本身没有注册工厂，构造时通过 `use_factory_run_record=False` 显式关闭获取工厂记录；普通应用不根据 ID 前缀判断是否需要记录。
+
+---
+
+## 开发版插件（plugins/.dev）
+
+本地开发插件时，把插件放进 `plugins/.dev/<APP_ID>/`（也支持仓库布局 `plugins/.dev/<仓库>/<APP_ID>/`，可直接 `git clone` 到这里），不要覆盖商店安装的 `plugins/<APP_ID>/`。
+
+- 开发版与商店版是**同一个插件**：同 `APP_ID`、同包名，配置、运行记录、`plugin_data` 共用。
+- 两份并存时只加载一份，在插件管理页点进插件详情，用顶部的「商店版 / 开发版」分段控件选择。默认加载商店版。
+- 只有开发版时照常加载，没有切换控件。
+- 开发版的**插件目录**（直接放 `factory.py`、`const.py` 的那层）名字必须等于 `APP_ID`，否则加载失败；仓库布局下仓库目录名不限。仓库根本身就是插件时按扁平布局识别，clone 出来的文件夹名要等于 `APP_ID`。商店版只有仓库布局要求插件目录名等于 `APP_ID`，扁平布局不要求。
+- 开发版加载失败不会自动回退到商店版，失败卡片会标明是「开发版加载失败」还是「商店版加载失败」。
+- 商店的订阅、更新、卸载只作用于 `plugins/<APP_ID>/` 的商店版，不会碰 `plugins/.dev`。
+- 商店装的插件如果是仓库布局（`plugins/<仓库>/<APP_ID>/`），更新时**原地覆盖这个目录**，不会在 `plugins/` 下另建一份平铺副本；旧版本改名为同级隐藏备份 `.<APP_ID>.backup-<uuid>`，位于 git 仓库内时保留，仓库根的 `.git` 与其他文件不动。开发中的仓库请放 `plugins/.dev/`，不要放在商店版目录里。
+- 切换在没有任务运行时立即生效，有任务运行时推迟到任务结束。
+- 插件之间互相 `import` 另一个插件时，导入到的是当前生效的那一份。
 
 ---
 
