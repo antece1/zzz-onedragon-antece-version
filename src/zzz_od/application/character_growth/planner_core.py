@@ -46,6 +46,7 @@ A_SEAL = {"强攻": "先行者", "击破": "破阵者", "异常": "掌控者", "
 A_SEAL_GUI = {**A_SEAL, "锋御": "执锋者"}
 EXP_A = {"见习调查员记录": 100, "正式调查员记录": 600, "资深调查员记录": 3000}
 EXP_W = {"音擎蓄电池": 100, "变频音擎电源": 600, "音擎能源模块": 3000}
+EXP_D = {"塑化镀剂": 100, "晶质镀剂": 500, "以太镀剂": 2000}  # 驱动盘经验，只有刷取队列会用到
 CAGE = "「仓鼠笼」访问器"
 DEFAULT_TARGET = {"lv": 60, "sk": [10, 8, 8, 10, 10], "core": 6, "wl": 60}
 
@@ -74,7 +75,8 @@ def read_json(p: str, default: Any) -> Any:
 # ---------------------------------------------------------------- 排期用的常量（来自 push_plan.py）
 
 # 每张卡 / 每次的估算掉落
-EST = {"expA": 12500, "expW": 15800, "den": 21000, "A_per_card": 1.0, "B_per_card": 1.5, "hdd": 5, "nh": 1}
+# expD 没有查到掉落表，按每张卡约 4 个以太镀剂估算；和实际差得多时改这里
+EST = {"expA": 12500, "expW": 15800, "expD": 8000, "den": 21000, "A_per_card": 1.0, "B_per_card": 1.5, "hdd": 5, "nh": 1}
 CHIP_STAGE = {"物理": "刚性测试", "引燃": "升温测试", "冰结": "冰结测试", "电击": "电流测试", "风蚀": "风切测试", "以太": "共鸣测试", "流明": "琢光测试"}
 ENGINE_STAGE = {"锋御": "锋御耦合试验", "命破": "命破共鸣试验", "强攻": "强攻极片试验", "击破": "击破振膜试验",
                 "异常": "异常磁体试验", "支援": "支援分频试验", "防护": "防护音圈试验"}
@@ -397,6 +399,7 @@ def _ledger_gains(e: dict) -> list[tuple[str, float]]:
     k, n, key = e["kind"], e["cards"], e.get("key")
     if k == "expA": return [("资深调查员记录", n * EST["expA"] / 3000)]
     if k == "expW": return [("音擎能源模块", n * EST["expW"] / 3000)]
+    if k == "expD": return [("以太镀剂", n * EST["expD"] / EXP_D["以太镀剂"])]
     if k == "den": return [("丁尼", n * EST["den"])]
     if k in ("seal", "chip", "comp"):
         f = {"seal": seal, "chip": chip, "comp": comp}[k]
@@ -543,7 +546,7 @@ def gaps(cur_all, tgt_all, on, metas, own, only=None):
 def queue_rows(queue, own, metas):
     """Turn queued materials (written by upgrade.py when a step lacks materials) into farming rows.
     Returns (rows, notes, remaining_items)."""
-    rows, notes, keep, ceq_need = [], [], [], {}
+    rows, last, notes, keep, ceq_need = [], [], [], [], {}  # last：镀剂，排在队列最后
     boss = {m["hdd"]: EC_NAME.get(m.get("ecBoss"), m.get("ecBoss")) for m in metas.values() if m.get("hdd")}
     # 恶名狩猎材料 -> Boss：体力计划可以花 60 电量打恶名狩猎（charge_plan 的「恶名狩猎」分类），每周 3 次免费之外也能刷
     nh_boss = {m["nh"]: m["nhBoss"] for m in metas.values() if m.get("nh") and m.get("nhBoss")}
@@ -579,12 +582,14 @@ def queue_rows(queue, own, metas):
             rows.append(dict(kind="expA", cat="实战模拟室", typ="基础材料", mis="调查专项", cost=20, n=math.ceil(short * EXP_A[name] / EST["expA"]), why=f"队列：{it.get('for', '')} 缺经验"))
         elif name in EXP_W:
             rows.append(dict(kind="expW", cat="实战模拟室", typ="基础材料", mis="音擎专项", cost=20, n=math.ceil(short * EXP_W[name] / EST["expW"]), why=f"队列：{it.get('for', '')} 缺音擎经验"))
+        elif name in EXP_D:
+            last.append(dict(kind="expD", cat="实战模拟室", typ="基础材料", mis="镀剂专项", cost=20, n=math.ceil(short * EXP_D[name] / EST["expD"]), why=f"队列：{it.get('for', '')} 缺 {name}"))
         else:
             notes.append(f"{name} 还缺 {short:g}（{it.get('for', '')}），不能用电量刷：恶名狩猎每周免费 / 丽都城募 / 活动")
     per_card = 9 * EST["A_per_card"] + 3 * EST["B_per_card"]
     for (cat, typ, mis, kind, key), c in ceq_need.items():
         rows.append(dict(kind=kind, key=key, cat=cat, typ=typ, mis=mis, cost=20, n=math.ceil(c / per_card), why=f"队列：{typ} {key}"))
-    return rows, notes, keep
+    return rows + last, notes, keep
 
 
 def farm_plan(state: PlannerState, today: dt.date | None = None, flags: bool = False) -> dict:
@@ -685,7 +690,7 @@ def boost_rows(rows: list[dict], boosts: list[dict], now: dt.datetime | None = N
                 out.append(dict(r, n=n, why=f"{why}：{r['why']}"))
         if left > 0 and b.get("fallback_mis"):
             fb = b["fallback_mis"]
-            kind = {"调查专项": "expA", "音擎专项": "expW", "赏金专项": "den"}.get(fb, "den")
+            kind = {"调查专项": "expA", "音擎专项": "expW", "镀剂专项": "expD", "赏金专项": "den"}.get(fb, "den")
             out.append(dict(kind=kind, key=None, cat=cat, typ=typ, mis=fb, cost=20, n=left, why=why))
     return out
 
@@ -762,6 +767,7 @@ def row_drop(r: dict) -> str:
     k = r.get("kind")
     if k == "expA": return f"约 {EST['expA']:,} 经验/卡"
     if k == "expW": return f"约 {EST['expW']:,} 经验/卡"
+    if k == "expD": return f"约 {EST['expD']:,} 驱动盘经验/卡"
     if k == "den": return f"约 {EST['den']:,} 丁尼/卡"
     if k in ("seal", "chip", "comp"): return "约 1 个 A + 1.5 个 B"
     if k == "core": return f"{EST['hdd']} 个"
