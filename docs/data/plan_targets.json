@@ -25,7 +25,7 @@
   "yanagi": true,
   "zhu_yuan": false,
   "norma": true,
-  "sunbringer": true,
+  "sunbringer": false,
   "agent_1661": false
  },
  "tgt": {
@@ -354,5 +354,5 @@
    "wl": 60
   }
  },
- "updated_at": "2026-12-03T10:51:53-08:00"
+ "updated_at": "2026-12-26T18:40:29-08:00"
 }
