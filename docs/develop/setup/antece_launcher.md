@@ -14,7 +14,11 @@
 0. 不是管理员就弹 UAC，以管理员身份重新运行本文件，之后启动的界面也是管理员。游戏 `ZenlessZoneZero.exe` 只能以管理员身份运行，一条龙不是管理员时 Windows 会丢掉它发给游戏的点击和按键（官方 `OneDragon-Launcher.exe` 也是这样先提权再启动界面）。不要给 `.venv\Scripts\pythonw.exe` 设置「以管理员身份运行」的兼容性选项：每晚的 HoYoLAB 同步任务也用这个 exe，它不需要也不应该是管理员。
 1. 当前在 `main` 分支、没有未提交的改动时，从 antece1/zzz-onedragon-antece-version 拉取并快进到最新代码；其他情况跳过更新，用本地代码启动。
 2. 更新里 `pyproject.toml` / `uv.lock` 有变化时，运行 `uv sync --frozen --inexact` 同步依赖。
-3. 启动 `src/zzz_od/gui/app.py`。
+3. 当天还没刷新过体力计划时，运行 `hoyolab_sync.py --no-push` 读最新等级和电量，再运行 `push_plan.py` 重新生成体力计划，期间弹一个自动关闭的提示。
+   - 早上的计划任务和这里共用 `config/planner/daily/ledger.json` 的 `pushed_on`，当天已经刷新过就跳过。
+   - 一条龙已经开着时不刷新：界面内存里的旧计划会写回文件。
+   - 读取或刷新失败只写日志，照常打开界面。
+4. 启动 `src/zzz_od/gui/app.py`。
 
 日志在 `.log/antece_launcher.log`。
 

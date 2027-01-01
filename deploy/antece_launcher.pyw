@@ -8,15 +8,19 @@
 0. 不是管理员就弹 UAC，以管理员身份重新运行（游戏是管理员进程，一条龙不是管理员就点不动游戏）。
 1. 在 main 分支、没有未提交的改动时，从 antece1/zzz-onedragon-antece-version 拉取最新代码（只快进，不覆盖本地改动）。
 2. 代码更新里 pyproject.toml / uv.lock 有变化时，用 uv 同步依赖。
-3. 启动一条龙界面。
+3. 当天还没刷新过体力计划时，先读 HoYoLAB 的等级和电量，再重新生成体力计划。
+4. 启动一条龙界面。
 
 每一步写日志到 .log/antece_launcher.log；更新失败不影响启动，启动失败弹窗提示。
 """
 import ctypes
+import datetime as dt
+import json
 import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -26,6 +30,8 @@ ANTECE_REPO: str = 'https://github.com/antece1/zzz-onedragon-antece-version.git'
 BRANCH: str = 'main'
 LOG_PATH: Path = ROOT / '.log' / 'antece_launcher.log'
 NO_WINDOW: int = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+TITLE: str = '绝区零一条龙 antece版'
+PLANNER_DAILY: Path = ROOT / 'config' / 'planner' / 'daily'
 
 
 def log(msg: str) -> None:
@@ -110,6 +116,67 @@ def hide_own_console() -> None:
         pass
 
 
+def is_first_launcher() -> bool:
+    """
+    刷新计划要等几十秒，这期间再点一次快捷方式不该重复刷新、打开两个界面。
+    互斥量不主动释放，随本进程退出自动消失。
+    """
+    create_mutex = ctypes.windll.kernel32.CreateMutexW
+    create_mutex.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+    create_mutex.restype = ctypes.c_void_p
+    create_mutex(None, 0, 'antece_onedragon_launcher')
+    return ctypes.windll.kernel32.GetLastError() != 183  # ERROR_ALREADY_EXISTS
+
+
+def is_gui_running() -> bool:
+    """一条龙界面或命令行运行是否已经开着"""
+    import psutil
+    for proc in psutil.process_iter(['cmdline']):
+        cmd = ' '.join(proc.info['cmdline'] or []).replace('/', '\\').lower()
+        if str(ROOT).lower() in cmd and ('gui\\app.py' in cmd or 'zzz_application_launcher' in cmd):
+            return True
+    return False
+
+
+def read_json(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def show_tip(text: str, seconds: int) -> None:
+    """弹一个到时间自动关掉的提示，不等用户点"""
+    threading.Thread(target=lambda: ctypes.windll.user32.MessageBoxTimeoutW(
+        None, text, TITLE, 0x40, 0, seconds * 1000), daemon=True).start()
+
+
+def refresh_plan() -> None:
+    """当天第一次打开时刷新体力计划；早上的计划任务已经刷新过就跳过。"""
+    if not read_json(PLANNER_DAILY / 'config.json').get('enabled', True):
+        log('每日计划已停用，不刷新体力计划')
+        return
+    if read_json(PLANNER_DAILY / 'ledger.json').get('pushed_on') == dt.date.today().isoformat():
+        log('今天已经刷新过体力计划')
+        return
+    if is_gui_running():
+        # 已打开的界面把旧计划放在内存里，运行时会写回文件，这时刷新会被盖掉
+        log('一条龙已经在运行，这次不刷新体力计划')
+        return
+    show_tip('正在读取最新等级和电量，更新今天的体力计划。\n大约半分钟后会自动打开一条龙，不用再点。', 30)
+    tools = ROOT / 'tools' / 'planner'
+    try:
+        sync = run([console_python(), '-I', str(tools / 'hoyolab_sync.py'), '--no-push'], timeout=120)
+        log('已读取 HoYoLAB' if sync.returncode == 0 else f'读取 HoYoLAB 失败，用上次的等级排计划：{sync.stdout.strip()[-300:]}')
+    except subprocess.TimeoutExpired:
+        log('读取 HoYoLAB 超时，用上次的等级排计划')
+    push = run([console_python(), '-I', str(tools / 'push_plan.py')], timeout=60)
+    if push.returncode == 0:
+        log('体力计划已刷新：\n' + push.stdout.strip())
+    else:
+        log(f'体力计划刷新失败，沿用原来的计划：{push.stderr.strip()[-500:]}')
+
+
 def start_gui() -> None:
     env = dict(os.environ, PYTHONPATH=str(ROOT / 'src'))
     # CREATE_NO_WINDOW：python.exe 不弹黑框，界面窗口照常显示
@@ -147,12 +214,19 @@ def main() -> None:
     hide_own_console()
     if not ensure_admin():
         return
+    if not is_first_launcher():
+        log('启动器已经在运行，这次不重复启动')
+        return
     log(f'---- 启动 antece版（{ROOT}，管理员）')
     try:
         if update_code():
             sync_deps()
     except Exception:
         log('更新出错，用本地代码启动：\n' + traceback.format_exc())
+    try:
+        refresh_plan()
+    except Exception:
+        log('刷新体力计划出错，沿用原来的计划：\n' + traceback.format_exc())
     try:
         start_gui()
     except Exception:

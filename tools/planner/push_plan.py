@@ -25,7 +25,7 @@ os.makedirs(HERE, exist_ok=True)
 # 计算逻辑和 GUI 共用：src/zzz_od/application/character_growth/planner_core.py（-I 运行时 PYTHONPATH 不生效，自己加路径）
 sys.path.insert(0, os.path.join(ROOT, "src"))
 from zzz_od.application.character_growth.planner_core import (  # noqa: E402
-    PlannerState, charge_plan_path, day_one, farm_plan, filler_row, queue_path, resolve_ledger, today_budget)
+    PlannerState, charge_plan_path, day_one, farm_plan, filler_row, pending_done, queue_path, resolve_ledger, today_budget)
 
 CHARGE = charge_plan_path(ROOT)
 LEDGER = os.path.join(HERE, "ledger.json")
@@ -64,6 +64,11 @@ def main():
     today = dt.date.today()
     # ledger 只看背包：记的是"上次读背包之后刷到的东西"。每晚 HoYoLAB 同步只改等级，不该清掉这些记录。
     ledger = resolve_ledger(state, today)
+    # 同一天第二次推送（如先手动打开一条龙、早上的任务又跑）：马上要换掉体力计划，先把上一份里刷完的次数记进来
+    done_today = pending_done(state, ledger, today)
+    if done_today:
+        ledger["done"] = ledger.get("done", []) + done_today
+        state.ledger = ledger
     # 排序：双倍活动 > 刷取队列 > ★ 代理人缺口 > ★ 驱动盘 > 其他（规则见 planner_core.farm_plan）
     plan = farm_plan(state, today)
     rows, qkeep = plan["rows"], plan["queue_keep"]
