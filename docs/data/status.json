@@ -1,10 +1,13 @@
 {
  "battery": {
-  "current": 240,
+  "current": 23,
   "max": 240
  },
- "synced_at": "2026-12-26T18:40:05-08:00",
+ "synced_at": "2027-01-01T11:38:14-08:00",
  "source": "HoYoLAB 战绩接口",
- "agents": 27,
- "changes": []
+ "agents": 28,
+ "changes": [
+  "知更鸟：sk [7, 1, 1, 11, 11]→[8, 1, 1, 11, 11]",
+  "新代理人 卡芙卡"
+ ]
 }

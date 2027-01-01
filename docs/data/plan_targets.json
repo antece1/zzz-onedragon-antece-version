@@ -26,7 +26,8 @@
   "zhu_yuan": false,
   "norma": true,
   "sunbringer": false,
-  "agent_1661": false
+  "agent_1661": false,
+  "agent_1651": true
  },
  "tgt": {
   "anby": {
@@ -352,7 +353,19 @@
    ],
    "core": 6,
    "wl": 60
+  },
+  "agent_1651": {
+   "lv": 60,
+   "sk": [
+    10,
+    8,
+    8,
+    10,
+    10
+   ],
+   "core": 6,
+   "wl": 1
   }
  },
- "updated_at": "2026-12-26T18:40:29-08:00"
+ "updated_at": "2027-01-01T11:39:56-08:00"
 }

@@ -2574,7 +2574,207 @@
      }
     ]
    }
+  ],
+  "agent_1651": [
+   {
+    "slot": 1,
+    "set": "自由蓝调",
+    "rarity": "S",
+    "level": 15,
+    "level_cap": 15,
+    "main_stat": {
+     "stat": "生命值",
+     "value": "2200"
+    },
+    "sub_stats": [
+     {
+      "stat": "穿透值",
+      "value": "18",
+      "upgrades": 1
+     },
+     {
+      "stat": "暴击率",
+      "value": "4.8%",
+      "upgrades": 1
+     },
+     {
+      "stat": "攻击力",
+      "value": "57",
+      "upgrades": 2
+     },
+     {
+      "stat": "生命值",
+      "value": "3%",
+      "upgrades": 0
+     }
+    ]
+   },
+   {
+    "slot": 2,
+    "set": "自由蓝调",
+    "rarity": "S",
+    "level": 15,
+    "level_cap": 15,
+    "main_stat": {
+     "stat": "攻击力",
+     "value": "316"
+    },
+    "sub_stats": [
+     {
+      "stat": "异常精通",
+      "value": "18",
+      "upgrades": 1
+     },
+     {
+      "stat": "攻击力",
+      "value": "6%",
+      "upgrades": 1
+     },
+     {
+      "stat": "生命值",
+      "value": "9%",
+      "upgrades": 2
+     },
+     {
+      "stat": "生命值",
+      "value": "112",
+      "upgrades": 0
+     }
+    ]
+   },
+   {
+    "slot": 3,
+    "set": "自由蓝调",
+    "rarity": "S",
+    "level": 15,
+    "level_cap": 15,
+    "main_stat": {
+     "stat": "防御力",
+     "value": "184"
+    },
+    "sub_stats": [
+     {
+      "stat": "暴击伤害",
+      "value": "4.8%",
+      "upgrades": 0
+     },
+     {
+      "stat": "异常精通",
+      "value": "9",
+      "upgrades": 0
+     },
+     {
+      "stat": "暴击率",
+      "value": "7.2%",
+      "upgrades": 2
+     },
+     {
+      "stat": "攻击力",
+      "value": "9%",
+      "upgrades": 2
+     }
+    ]
+   },
+   {
+    "slot": 4,
+    "set": "自由蓝调",
+    "rarity": "S",
+    "level": 15,
+    "level_cap": 15,
+    "main_stat": {
+     "stat": "防御力",
+     "value": "48%"
+    },
+    "sub_stats": [
+     {
+      "stat": "异常精通",
+      "value": "18",
+      "upgrades": 1
+     },
+     {
+      "stat": "生命值",
+      "value": "3%",
+      "upgrades": 0
+     },
+     {
+      "stat": "暴击率",
+      "value": "7.2%",
+      "upgrades": 2
+     },
+     {
+      "stat": "攻击力",
+      "value": "38",
+      "upgrades": 1
+     }
+    ]
+   },
+   {
+    "slot": 5,
+    "set": "混沌爵士",
+    "rarity": "S",
+    "level": 15,
+    "level_cap": 15,
+    "main_stat": {
+     "stat": "电属性伤害加成",
+     "value": "30%"
+    },
+    "sub_stats": [
+     {
+      "stat": "防御力",
+      "value": "9.6%",
+      "upgrades": 1
+     },
+     {
+      "stat": "异常精通",
+      "value": "18",
+      "upgrades": 1
+     },
+     {
+      "stat": "暴击伤害",
+      "value": "9.6%",
+      "upgrades": 1
+     },
+     {
+      "stat": "暴击率",
+      "value": "7.2%",
+      "upgrades": 2
+     }
+    ]
+   },
+   {
+    "slot": 6,
+    "set": "混沌爵士",
+    "rarity": "S",
+    "level": 15,
+    "level_cap": 15,
+    "main_stat": {
+     "stat": "攻击力",
+     "value": "30%"
+    },
+    "sub_stats": [
+     {
+      "stat": "生命值",
+      "value": "224",
+      "upgrades": 1
+     },
+     {
+      "stat": "异常精通",
+      "value": "18",
+      "upgrades": 1
+     },
+     {
+      "stat": "生命值",
+      "value": "6%",
+      "upgrades": 1
+     },
+     {
+      "stat": "穿透值",
+      "value": "18",
+      "upgrades": 1
+     }
+    ]
+   }
   ]
  },
- "taken_at": "2026-12-26T18:40:05-08:00"
+ "taken_at": "2027-01-01T11:38:14-08:00"
 }

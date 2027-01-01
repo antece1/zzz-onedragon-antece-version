@@ -597,7 +597,7 @@ def farm_plan(state: PlannerState, today: dt.date | None = None, flags: bool = F
     {"rows": 最终顺序的刷取行, "notes": 队列里不能用电量刷的提示,
      "queue_keep": queue.json 里还没够的条目, "own": 排期用的背包（含 ledger 估算）, "stars": 生效的 ★ 代理人}
     行的顺序：刷取队列 > ★ 代理人自己的缺口 > ★ 驱动盘（区域巡防）> 其他缺口（各自按 核心技 > 突破 > 经验 > 技能 > 音擎 > 丁尼；
-    config.json 的 star_first 可以把 ★ 缺口里某几类提到最前）。"""
+    config.json 的 star_first 可以把 ★ 缺口里某几类提到最前；star_before_queue 里的 ★ 种类排到刷取队列前面）。"""
     cur, tgt, on, metas = state.cur, state.tgt, state.on, state.metas
     own = effective_own(state, today)
     rows = gaps(cur, tgt, on, metas, own)
@@ -635,7 +635,11 @@ def farm_plan(state: PlannerState, today: dt.date | None = None, flags: bool = F
         qn = {}
         for r in qrows: qn[key(r)] = qn.get(key(r), 0) + r["n"]
         rows = [dict(r, n=r["n"] - qn.get(key(r), 0)) if r["kind"] != "disc" else r for r in rows]
-        rows = qrows + [r for r in rows if r["n"] > 0]
+        rows = [r for r in rows if r["n"] > 0]
+        # config.json 的 star_before_queue：★ 缺口里这些种类先于队列，避免队列很长时 ★ 代理人一直轮不到；不写就是队列最先
+        before = set(state.daily_cfg.get("star_before_queue") or [])
+        front = [r for r in rows if r["kind"] in before and r["why"].startswith("★")]
+        rows = front + qrows + [r for r in rows if r not in front]
     # 限时双倍活动（config.json 的 boosts）：活动期间每天先刷几张卡，排在刷取队列前面
     brows = boost_rows(rows, state.daily_cfg.get("boosts") or [])
     if brows:

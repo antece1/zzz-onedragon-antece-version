@@ -10,6 +10,7 @@ antece 版：由 C:\\ZZZ-Auto\\ZZZ-Auto.ps1 在启动一条龙之前调用（计
   config\\agent_upgrade\\queue.json   代理人升级时材料不够记下的刷取队列
 规则:
   - 排期算法和网页一致：核心技 > 突破 > 代理人经验 > 技能 > 音擎 > 丁尼，按每天可用电量装满为止。
+  - 刷取队列默认排在 ★ 优先培养前面；config.json 的 star_before_queue 列出的种类（如 seal / chip / core）让 ★ 先刷。
   - 恶名狩猎：每周 3 次免费由"恶名狩猎"应用自己打；刷取队列里的恶名狩猎材料（如 刻命残蜕）会排进体力计划，
     每次 60 电量（体力计划的「恶名狩猎」分类，如 恶名狩猎 > 基塔布鲁）。
   - 限时双倍活动（config\\planner\\daily\\config.json 的 boosts）：活动期内每晚先刷几张卡，排在刷取队列前面。
